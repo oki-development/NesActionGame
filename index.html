@@ -50,6 +50,29 @@ for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
   parent.dispatchEvent(new KeyboardEvent(type, { key: e.key, code: e.code, keyCode: e.keyCode, repeat: e.repeat }));
   e.preventDefault();
 });
+
+// ゲームを、画面の更新の速さによらず 1 秒に 60 コマ進める。EmulatorJS は画面の更新のたびに 1 コマ進めて、進みすぎると
+// 音を待って止まるので、そのままでは 90Hz や 120Hz の画面でコマの間隔が乱れ、30Hz (省電力など) ではゲームが遅くなる
+{
+  const raw = requestAnimationFrame.bind(window), STEP = 1000 / 60;
+  let waiting = new Map(), id = 0, next = 0, last = 0, avg = STEP;      // avg = 画面の更新の間隔 (ミリ秒)
+  window.requestAnimationFrame = f => { waiting.set(++id, f); return id; };
+  window.cancelAnimationFrame = n => { waiting.delete(n); };
+  const run = t => {
+    const now = waiting;
+    waiting = new Map();
+    for (const f of now.values()) try { f(t); } catch (e) { reportError(e); }
+  };
+  const tick = t => {
+    raw(tick);
+    if (last && t - last < 100) avg += (t - last - avg) * 0.05;
+    last = t;
+    if (Math.abs(avg - STEP) < 1) { next = t + STEP; run(t); return; }  // 60Hz の画面は、そのまま
+    if (Math.abs(t - next) > 100) next = t;                             // 止まっていた分は、取り戻さない
+    for (let i = 0; i < 3 && t >= next - avg / 2; i++) { next += STEP; run(t); }
+  };
+  raw(tick);
+}
 </script>
 <script src="data/loader.js"></script>
 </html>
