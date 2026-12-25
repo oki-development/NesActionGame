@@ -4,115 +4,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Sample Action Game</title>
 <style>
-  html, body { margin: 0; height: 100dvh; background: #111; color: #ddd; font: 14px sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100dvh; background: #111; color: #999; font: 12px/1.6 sans-serif; overflow: hidden; }
   body { display: flex; flex-direction: column; }
-  #nes { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; }
-  #cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000a; color: #fff; border: 0; font: bold 20px sans-serif; cursor: pointer; }
-  #cover[hidden] { display: none; }
-  #pad { display: none; padding: 12px; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
-  #start { order: 1; margin: 0 auto; padding: 10px 24px; }
-  @media (pointer: coarse) { #pad { display: flex; } }
-  #pad div { display: grid; gap: 6px; }
-  #cross { grid-template: repeat(3, 48px) / repeat(3, 48px); }
-  #ab { grid-template: 64px / 64px 64px; }
-  #pad button { border: 0; border-radius: 10px; background: #444; color: #fff; font: bold 16px sans-serif; touch-action: none; }
-  #pad button.on { background: #a33; }
-  #ab button { border-radius: 50%; }
-  @media (pointer: coarse) and (orientation: landscape) {   /* 横向きでは、画面の左右に重ねる */
-    #pad { position: fixed; inset: 0; align-items: flex-end; pointer-events: none; }
-    #pad button { pointer-events: auto; opacity: .75; }
-    #pad #start { position: absolute; top: 12px; right: 12px; }
-    footer { display: none; }
-  }
-  footer { padding: 6px 12px; text-align: center; color: #999; font-size: 12px; line-height: 1.6; }
+  #frame { flex: 1; min-height: 0; }
+  footer { padding: 6px 12px; text-align: center; }
   footer a { color: #8cf; }
   @media (pointer: coarse) { #keys { display: none; } }
+  @media (pointer: coarse) and (orientation: landscape) { footer { display: none; } }
 </style>
-<div id="nes"><button id="cover">読み込み中…</button></div>
-<div id="pad">
-  <div id="cross">
-    <button data-b="UP" style="grid-area:1/2">↑</button><button data-b="LEFT" style="grid-area:2/1">←</button>
-    <button data-b="RIGHT" style="grid-area:2/3">→</button><button data-b="DOWN" style="grid-area:3/2">↓</button>
-  </div>
-  <button id="start" data-b="START">START</button>
-  <div id="ab"><button data-b="B">B</button><button data-b="A">A</button></div>
-</div>
+<div id="frame"><div id="game"></div></div>
 <footer>
   <div id="keys">← →: 移動　↓: しゃがむ　X: ジャンプ　Z: ファイアボール　Enter: スタート・ポーズ　(ゲームパッドも使えます)</div>
-  エミュレータ: <a href="https://github.com/bfirsh/jsnes" target="_blank" rel="noopener">jsnes</a> (<a href="jsnes-LICENSE.txt" target="_blank">Apache License 2.0</a>)
+  エミュレータ: <a href="https://github.com/EmulatorJS/EmulatorJS/tree/v4.2.3" target="_blank" rel="noopener">EmulatorJS 4.2.3</a> (<a href="EmulatorJS-LICENSE.txt" target="_blank">GPL-3.0</a>)、
+  <a href="https://github.com/EmulatorJS/libretro-fceumm" target="_blank" rel="noopener">FCEUmm</a> (<a href="https://github.com/EmulatorJS/libretro-fceumm/blob/master/Copying" target="_blank" rel="noopener">GPL-2.0</a>)。リンク先にソースがあります
 </footer>
-<script src="jsnes.min.js"></script>
 <script>
-const box = document.getElementById("nes"), cover = document.getElementById("cover");
-const say = text => { cover.textContent = text; cover.hidden = false; };
-let game = null, running = false;
-
-let rom = null;
-fetch("SampleActionGame.nes").then(res => {
-  if (!res.ok) throw new Error("ROM を読めません (" + res.status + ")");
-  return res.arrayBuffer();
-}).then(data => { rom = new Uint8Array(data); say("クリックで開始"); }).catch(e => say(e.message));
-
-// 音は、押した瞬間に始めないと出ないブラウザがある。だから ROM は先に読んでおく
-cover.onclick = () => {
-  if (game) { resume(); return; }
-  if (!rom) return;
-  try {
-    game = new jsnes.Browser({ container: box, onError: e => { running = false; say("エラー: " + e.message); console.error(e); } });
-    // jsnes は音を 44100Hz と決めて作る。PC の音と違うと、音が足りなくなるたびにゲームが先へ進み、画面が止まる
-    if (window.AudioContext) {
-      const probe = new AudioContext();
-      game.nes.opts.sampleRate = probe.sampleRate;
-      probe.close();
-    }
-    game.loadROM(rom);
-    // jsnes は左右の 8 ドットを黒く塗るので、描いたものをそのまま出す (PPU は loadROM で作り直されるので、その後に)
-    game.nes.ppu.endFrame = function () { this.nes.ui.writeFrame(this.buffer); };
-    running = true;
-    cover.hidden = true;
-    fit();
-  } catch (e) { say("エラー: " + e.message); console.error(e); }
-};
-function resume() { if (!running) { running = true; game.start(); } cover.hidden = true; }
-function pause() { if (game && running) { running = false; release(); game.stop(); say("停止中 (クリックで再開)"); } }
-function fit() { if (game) game.fitInParent(); }
-addEventListener("resize", fit);
-addEventListener("blur", pause);
-
-// 画面のボタンとゲームパッド (標準配列) をまとめて、変わったものだけ伝える
-const NAMES = ["A", "B", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT"];
-const touch = new Map(), sent = {};
-let padState = {};
-function release() { touch.clear(); padState = {}; update(); }
-function update() {
-  const held = new Set(touch.values());
-  for (const n of NAMES) {
-    const now = held.has(n) || !!padState[n];
-    if (now === !!sent[n]) continue;
-    sent[n] = now;
-    game && game.nes[now ? "buttonDown" : "buttonUp"](1, jsnes.Controller["BUTTON_" + n]);
-    const b = document.querySelector(`[data-b=${n}]`);
-    if (b) b.classList.toggle("on", now);
-  }
-}
-const pad = document.getElementById("pad");
-const under = e => document.elementFromPoint(e.clientX, e.clientY)?.dataset.b;
-pad.addEventListener("pointerdown", e => { e.preventDefault(); touch.set(e.pointerId, under(e)); update(); if (e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId); });
-addEventListener("pointermove", e => { if (touch.has(e.pointerId)) { touch.set(e.pointerId, under(e)); update(); } });
-for (const t of ["pointerup", "pointercancel"]) addEventListener(t, e => { if (touch.delete(e.pointerId)) update(); });
-(function poll() {
-  const g = [...navigator.getGamepads()].find(p => p && p.connected), s = {};
-  if (g) {
-    const on = i => g.buttons[i]?.pressed;
-    Object.assign(s, { A: on(1) || on(3), B: on(0) || on(2), SELECT: on(8), START: on(9),
-      UP: on(12) || g.axes[1] < -0.5, DOWN: on(13) || g.axes[1] > 0.5, LEFT: on(14) || g.axes[0] < -0.5, RIGHT: on(15) || g.axes[0] > 0.5 });
-  }
-  if (running) {
-    padState = s;
-    update();
-    game._screen.writeBuffer();     // 音に合わせて先へ進んだフレームも、必ず画面に出す
-  }
-  requestAnimationFrame(poll);
-})();
+EJS_player = "#game";
+EJS_core = "fceumm";
+EJS_controlScheme = "nes";
+EJS_gameUrl = "SampleActionGame.nes";
+EJS_gameName = "SampleActionGame";
+EJS_pathtodata = "data/";
+EJS_language = "ja-JA";
+EJS_startButtonName = "クリックで開始";
+EJS_threads = false;            // GitHub Pages では、スレッドに要るヘッダーを付けられない
+EJS_disableDatabases = true;    // ROM を作り直したとき、古いものが残らないようにする
+EJS_disableLocalStorage = true;
+EJS_backgroundColor = "#111";
+// ボタンの番号は RetroPad: 8 = A, 0 = B
+const key = (value, value2) => ({ value, value2 });
+EJS_defaultControls = { 0: {
+  8: key("x", "BUTTON_2"), 0: key("z", "BUTTON_1"), 2: key("v", "SELECT"), 3: key("enter", "START"),
+  4: key("up arrow", "DPAD_UP"), 5: key("down arrow", "DPAD_DOWN"), 6: key("left arrow", "DPAD_LEFT"), 7: key("right arrow", "DPAD_RIGHT"),
+}, 1: {}, 2: {}, 3: {} };
+// ほかのウィンドウに移っている間は止める
+let started = false;
+EJS_onGameStart = () => { started = true; };
+addEventListener("blur", () => { if (started && !EJS_emulator.paused) EJS_emulator.togglePlaying(); });
+addEventListener("focus", () => { if (started && EJS_emulator.paused) EJS_emulator.togglePlaying(); });
+// EmulatorJS は、ゲームの枠が選ばれている間しかキーを受け取らない。枠の外をクリックした後も届くようにする
+for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
+  if (!started || e.target.closest?.("#game, a")) return;
+  const parent = EJS_emulator.elements.parent;
+  parent.focus();
+  parent.dispatchEvent(new KeyboardEvent(type, { key: e.key, code: e.code, keyCode: e.keyCode, repeat: e.repeat }));
+  e.preventDefault();
+});
 </script>
+<script src="data/loader.js"></script>
 </html>
