@@ -59,9 +59,15 @@ cover.onclick = () => {
   if (!rom) return;
   try {
     game = new jsnes.Browser({ container: box, onError: e => { running = false; say("エラー: " + e.message); console.error(e); } });
-    // jsnes は左右の 8 ドットを黒く塗るので、描いたものをそのまま出す
-    game.nes.ppu.endFrame = function () { this.nes.ui.writeFrame(this.buffer); };
+    // jsnes は音を 44100Hz と決めて作る。PC の音と違うと、音が足りなくなるたびにゲームが先へ進み、画面が止まる
+    if (window.AudioContext) {
+      const probe = new AudioContext();
+      game.nes.opts.sampleRate = probe.sampleRate;
+      probe.close();
+    }
     game.loadROM(rom);
+    // jsnes は左右の 8 ドットを黒く塗るので、描いたものをそのまま出す (PPU は loadROM で作り直されるので、その後に)
+    game.nes.ppu.endFrame = function () { this.nes.ui.writeFrame(this.buffer); };
     running = true;
     cover.hidden = true;
     fit();
@@ -101,7 +107,11 @@ for (const t of ["pointerup", "pointercancel"]) addEventListener(t, e => { if (t
     Object.assign(s, { A: on(1) || on(3), B: on(0) || on(2), SELECT: on(8), START: on(9),
       UP: on(12) || g.axes[1] < -0.5, DOWN: on(13) || g.axes[1] > 0.5, LEFT: on(14) || g.axes[0] < -0.5, RIGHT: on(15) || g.axes[0] > 0.5 });
   }
-  if (running) { padState = s; update(); }
+  if (running) {
+    padState = s;
+    update();
+    game._screen.writeBuffer();     // 音に合わせて先へ進んだフレームも、必ず画面に出す
+  }
   requestAnimationFrame(poll);
 })();
 </script>
